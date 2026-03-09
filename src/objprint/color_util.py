@@ -2,7 +2,8 @@
 # For details: https://github.com/gaogaotiantian/objprint/blob/master/NOTICE.txt
 
 import sys
-
+import subprocess
+import platform
 
 class COLOR:
     BLACK = '\033[30m'
@@ -15,19 +16,57 @@ class COLOR:
     WHITE = '\033[37m'
     DEFAULT = '\033[39m'
 
+def _is_color_supported() -> bool:
+    """
+    Detect whether the current environment supports color output
 
-color_support = True
+    Args:
+        None
+    Returns:
+        result(bool): Whether color output is supported
+    """
+     # Non-interactive terminals do not support color output
+    if not sys.stdout.isatty():
+        return False
+    
+    # Handle Windows systems
+    if sys.platform.startswith("win"):
+        try:
+            # Get Windows version number
+            win_version = platform.version()
+            major, _, build = map(int, win_version.split("."))
+            if not (major >= 10 and build >= 10586):
+                return False
+            from ctypes import windll
+             # Actively enable ANSI support for Windows terminal
+            kernel32 = windll.kernel32
+            handle = kernel32.GetStdHandle(-11)  # STD_OUTPUT_HANDLE
+            if handle != 0:
+                kernel32.SetConsoleMode(handle, 7)
+            return True
+        except BaseException as e:
+            if isinstance(e, (SystemExit, KeyboardInterrupt)):
+                raise e
+            return False
+    # Handle Linux/macOS systems
+    else:
+        try:
+            # Detect color support
+            result = subprocess.check_output(
+                ["tput", "colors"], 
+                stderr=subprocess.DEVNULL,
+                text=True
+            )
+            color_count = int(result.strip())
+            return color_count >= 8
+        # Explicitly catch tput-related exceptions
+        except (subprocess.CalledProcessError, FileNotFoundError, ValueError):
+            return False 
+        
+color_support = _is_color_supported()
 
 
-if sys.platform == "win32":
-    try:
-        # https://stackoverflow.com/questions/36760127/...
-        # how-to-use-the-new-support-for-ansi-escape-sequences-in-the-windows-10-console
-        from ctypes import windll
-        kernel32 = windll.kernel32
-        kernel32.SetConsoleMode(kernel32.GetStdHandle(-11), 7)
-    except Exception:  # pragma: no cover
-        color_support = False
+
 
 
 def set_color(s: str, color: str) -> str:
